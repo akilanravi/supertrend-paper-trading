@@ -73,7 +73,6 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
     if df.empty or len(df) < 5:
         return []
 
-    # Ensure timezone is IST
     if df.index.tz is None:
         df.index = df.index.tz_localize("UTC").tz_convert(IST)
     else:
@@ -153,7 +152,6 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
         if not (ENTRY_START <= t_time <= ENTRY_END):
             continue
 
-        # Ensure flip candle and hold candle belong to same day
         if times[i - 2].date() != t.date() or times[i - 1].date() != t.date():
             continue
 
@@ -170,7 +168,6 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                 "target": entry_price * (1 + TARGET_PCT / 100.0),
                 "sl": entry_price * (1 - STOPLOSS_PCT / 100.0),
             }
-            # Check if entry candle itself hits SL/Target or EMA 9 body touch
             if lows[i] <= pos["sl"] or highs[i] >= pos["target"]:
                 exit_reason = "STOP LOSS" if lows[i] <= pos["sl"] else "TARGET"
                 exit_price = pos["sl"] if exit_reason == "STOP LOSS" else pos["target"]
@@ -245,7 +242,8 @@ def fetch_dhan_1yr(dhan, sec_id, seg, inst_type, days=365):
         time.sleep(0.35)
     if not dfs:
         return pd.DataFrame()
-    return pd.concat(dfs).sort_index().loc[~pd.concat(dfs).index.duplicated(keep="first")]
+    combined = pd.concat(dfs).sort_index()
+    return combined.loc[~combined.index.duplicated(keep="first")]
 
 
 def build_summary(trades_df: pd.DataFrame) -> pd.DataFrame:
@@ -284,12 +282,14 @@ def main():
     symbols = load_symbols()
     all_trades = []
 
-   from dhanhq import dhanhq
+    if DATA_SOURCE == "dhan":
+        from dhanhq import DhanContext, dhanhq
         cid = os.getenv("DHAN_CLIENT_ID", "")
         tok = os.getenv("DHAN_ACCESS_TOKEN", "")
         if not cid or not tok:
             raise ValueError("DATA_SOURCE=dhan requires DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN secrets.")
-        dhan = dhanhq(cid, tok)
+        dhan_context = DhanContext(cid, tok)
+        dhan = dhanhq(dhan_context)
         print("Downloading Dhan Security Master CSV for symbol mapping...", flush=True)
         master = pd.read_csv("https://images.dhan.co/api-data/api-scrip-master.csv", low_memory=False)
         eq_map = master[(master["SEM_EXM_EXCH_ID"] == "NSE") & (master["SEM_INSTRUMENT_NAME"] == "EQUITY")].set_index("SEM_TRADING_SYMBOL")["SEM_SMST_SECURITY_ID"].to_dict()
