@@ -284,8 +284,7 @@ def main():
     symbols = load_symbols()
     all_trades = []
 
-    if DATA_SOURCE == "dhan":
-        from dhanhq import dhanhq
+   from dhanhq import dhanhq
         cid = os.getenv("DHAN_CLIENT_ID", "")
         tok = os.getenv("DHAN_ACCESS_TOKEN", "")
         if not cid or not tok:
