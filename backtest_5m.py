@@ -9,8 +9,6 @@ import pytz
 # ==========================================
 # CONFIGURATION
 # ==========================================
-# DATA_SOURCE: "yahoo" (Max 60 days 5m - Free, No API key)
-#              "dhan"  (Full 365 days / 1 year 5m - Needs DHAN_CLIENT_ID & DHAN_ACCESS_TOKEN)
 DATA_SOURCE = os.getenv("DATA_SOURCE", "yahoo").lower()
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "365"))
 TARGET_PCT = float(os.getenv("TARGET_PCT", "0.7"))
@@ -127,7 +125,7 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                 pos = None
             continue
 
-        # --- CHECK NEW 50% HOLD ENTRY (09:15 to 14:00 IST) ---
+        # --- CHECK NEW 50% HOLD + 2-CANDLE COLOR ENTRY (09:15 to 14:00 IST) ---
         if not (ENTRY_START <= t_time <= ENTRY_END):
             continue
 
@@ -136,8 +134,12 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
 
         midpoint = (highs[i - 2] + lows[i - 2]) / 2.0
 
-        # CE: Green flip on i-2, Hold Low >= midpoint on i-1, Entry on i Open
-        if st_dirs[i - 3] == -1 and st_dirs[i - 2] == 1 and lows[i - 1] >= midpoint:
+        # Candle 1 (i-2) and Candle 2 (i-1) color checks
+        both_green = (closes[i - 2] > opens[i - 2]) and (closes[i - 1] > opens[i - 1])
+        both_red = (closes[i - 2] < opens[i - 2]) and (closes[i - 1] < opens[i - 1])
+
+        # CE: Green flip + 50% hold + Both candles GREEN -> Entry on Candle 3 Open
+        if st_dirs[i - 3] == -1 and st_dirs[i - 2] == 1 and lows[i - 1] >= midpoint and both_green:
             entry_price = float(opens[i])
             pos = {
                 "side": "CE",
@@ -160,8 +162,8 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                 })
                 pos = None
 
-        # PE: Red flip on i-2, Hold High <= midpoint on i-1, Entry on i Open
-        elif st_dirs[i - 3] == 1 and st_dirs[i - 2] == -1 and highs[i - 1] <= midpoint:
+        # PE: Red flip + 50% hold + Both candles RED -> Entry on Candle 3 Open
+        elif st_dirs[i - 3] == 1 and st_dirs[i - 2] == -1 and highs[i - 1] <= midpoint and both_red:
             entry_price = float(opens[i])
             pos = {
                 "side": "PE",
