@@ -13,13 +13,12 @@ import pytz
 #              "dhan"  (Full 365 days / 1 year 5m - Needs DHAN_CLIENT_ID & DHAN_ACCESS_TOKEN)
 DATA_SOURCE = os.getenv("DATA_SOURCE", "yahoo").lower()
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "365"))
-TARGET_PCT = float(os.getenv("TARGET_PCT", "1.5"))      # e.g. 1.5 or 0.7
-STOPLOSS_PCT = float(os.getenv("STOPLOSS_PCT", "0.5"))  # e.g. 0.5 or 0.4
-COST_PCT = float(os.getenv("COST_PCT", "0.05"))         # Round-trip brokerage/slippage %
+TARGET_PCT = float(os.getenv("TARGET_PCT", "0.7"))
+STOPLOSS_PCT = float(os.getenv("STOPLOSS_PCT", "0.4"))
+COST_PCT = float(os.getenv("COST_PCT", "0.05"))
 
 ST_PERIOD = 10
 ST_MULTIPLIER = 3.0
-EMA_PERIOD = 9
 ENTRY_START = dtime(9, 15)
 ENTRY_END = dtime(14, 0)
 EXIT_TIME = dtime(15, 10)
@@ -38,7 +37,6 @@ def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
     if len(df) < 25:
         return pd.DataFrame()
 
-    df["ema9"] = df["Close"].ewm(span=EMA_PERIOD, adjust=False).mean()
     high, low, close = df["High"].values, df["Low"].values, df["Close"].values
     n = len(df)
 
@@ -80,13 +78,11 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
 
     trades = []
     pos = None
-    ema_exit_pending = False
 
     opens = df["Open"].values
     highs = df["High"].values
     lows = df["Low"].values
     closes = df["Close"].values
-    ema9s = df["ema9"].values
     st_dirs = df["st_dir"].values
     times = df.index
 
@@ -94,23 +90,14 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
         t = times[i]
         t_time = t.time()
 
-        # --- MANAGE OPEN POSITION ---
+        # --- MANAGE OPEN POSITION (Target / Stop-Loss / 15:10 Exit ONLY) ---
         if pos is not None:
             side = pos["side"]
             exit_reason, exit_price = None, None
 
-            # 1. Pending EMA 9 body touch exit from previous candle -> Exit at current Open
-            if ema_exit_pending:
-                exit_reason = "EMA 9 BODY TOUCH"
-                exit_price = float(opens[i])
-                ema_exit_pending = False
-
-            # 2. Mandatory 15:10 IST Exit or new trading day gap
-            elif t_time >= EXIT_TIME or t.date() != pos["entry_date"]:
+            if t_time >= EXIT_TIME or t.date() != pos["entry_date"]:
                 exit_reason = "15:10 SESSION EXIT"
                 exit_price = float(opens[i]) if t.date() != pos["entry_date"] else float(closes[i])
-
-            # 3. Intrabar Target / Stop-Loss Check (SL checked first conservatively)
             elif side == "CE":
                 if lows[i] <= pos["sl"]:
                     exit_reason, exit_price = "STOP LOSS", pos["sl"]
@@ -138,14 +125,6 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                     "Net_PnL_%": round(net_pct, 4),
                 })
                 pos = None
-                ema_exit_pending = False
-                continue
-
-            # 4. Check if THIS completed candle's body touches EMA 9 -> exit on NEXT candle open
-            body_low = min(opens[i], closes[i])
-            body_high = max(opens[i], closes[i])
-            # if body_low <= ema9s[i] <= body_high:
-               # ema_exit_pending = True
             continue
 
         # --- CHECK NEW 50% HOLD ENTRY (09:15 to 14:00 IST) ---
@@ -180,9 +159,6 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                     "Net_PnL_%": round(raw_pct - COST_PCT, 4),
                 })
                 pos = None
-           # else:
-               # if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
-                   # ema_exit_pending = True
 
         # PE: Red flip on i-2, Hold High <= midpoint on i-1, Entry on i Open
         elif st_dirs[i - 3] == 1 and st_dirs[i - 2] == -1 and highs[i - 1] <= midpoint:
@@ -207,9 +183,6 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                     "Net_PnL_%": round(raw_pct - COST_PCT, 4),
                 })
                 pos = None
-           # else:
-               # if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
-                   # ema_exit_pending = True
 
     return trades
 
