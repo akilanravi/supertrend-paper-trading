@@ -7,12 +7,12 @@ from datetime import datetime, timedelta, time as dtime
 import pytz
 
 # ==========================================
-# CONFIGURATION
+# CONFIGURATION (NIFTY 50 & BANK NIFTY ONLY)
 # ==========================================
-DATA_SOURCE = os.getenv("DATA_SOURCE", "yahoo").lower()
+DATA_SOURCE = os.getenv("DATA_SOURCE", "dhan").lower()
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "365"))
 TARGET_PCT = float(os.getenv("TARGET_PCT", "0.7"))
-STOPLOSS_PCT = float(os.getenv("STOPLOSS_PCT", "0.4"))
+STOPLOSS_PCT = float(os.getenv("STOPLOSS_PCT", "0.5"))
 COST_PCT = float(os.getenv("COST_PCT", "0.05"))
 
 ST_PERIOD = 10
@@ -24,10 +24,7 @@ IST = pytz.timezone("Asia/Kolkata")
 
 
 def load_symbols():
-    if os.path.exists("fno_stocks.txt"):
-        with open("fno_stocks.txt", "r") as f:
-            return [line.strip() for line in f if line.strip()]
-    return ["^NSEI", "^NSEBANK", "RELIANCE.NS", "HDFCBANK.NS", "ICICIBANK.NS"]
+    return ["^NSEI", "^NSEBANK"]
 
 
 def compute_indicators(df: pd.DataFrame) -> pd.DataFrame:
@@ -125,7 +122,7 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                 pos = None
             continue
 
-        # --- CHECK NEW 50% HOLD + 2-CANDLE COLOR ENTRY (09:15 to 14:00 IST) ---
+        # --- CHECK NEW 50% HOLD ENTRY (09:15 to 14:00 IST) ---
         if not (ENTRY_START <= t_time <= ENTRY_END):
             continue
 
@@ -134,12 +131,8 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
 
         midpoint = (highs[i - 2] + lows[i - 2]) / 2.0
 
-        # Candle 1 (i-2) and Candle 2 (i-1) color checks
-        both_green = (closes[i - 2] > opens[i - 2]) and (closes[i - 1] > opens[i - 1])
-        both_red = (closes[i - 2] < opens[i - 2]) and (closes[i - 1] < opens[i - 1])
-
-        # CE: Green flip + 50% hold + Both candles GREEN -> Entry on Candle 3 Open
-        if st_dirs[i - 3] == -1 and st_dirs[i - 2] == 1 and lows[i - 1] >= midpoint and both_green:
+        # CE: Green flip on i-2, Hold Low >= midpoint on i-1, Entry on i Open
+        if st_dirs[i - 3] == -1 and st_dirs[i - 2] == 1 and lows[i - 1] >= midpoint:
             entry_price = float(opens[i])
             pos = {
                 "side": "CE",
@@ -162,8 +155,8 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                 })
                 pos = None
 
-        # PE: Red flip + 50% hold + Both candles RED -> Entry on Candle 3 Open
-        elif st_dirs[i - 3] == 1 and st_dirs[i - 2] == -1 and highs[i - 1] <= midpoint and both_red:
+        # PE: Red flip on i-2, Hold High <= midpoint on i-1, Entry on i Open
+        elif st_dirs[i - 3] == 1 and st_dirs[i - 2] == -1 and highs[i - 1] <= midpoint:
             entry_price = float(opens[i])
             pos = {
                 "side": "PE",
@@ -265,18 +258,12 @@ def main():
             raise ValueError("DATA_SOURCE=dhan requires DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN secrets.")
         dhan_context = DhanContext(cid, tok)
         dhan = dhanhq(dhan_context)
-        print("Downloading Dhan Security Master CSV for symbol mapping...", flush=True)
-        master = pd.read_csv("https://images.dhan.co/api-data/api-scrip-master.csv", low_memory=False)
-        eq_map = master[(master["SEM_EXM_EXCH_ID"] == "NSE") & (master["SEM_INSTRUMENT_NAME"] == "EQUITY")].set_index("SEM_TRADING_SYMBOL")["SEM_SMST_SECURITY_ID"].to_dict()
 
         for sym in symbols:
-            clean = sym.replace(".NS", "")
             if sym == "^NSEI":
                 sec_id, seg, inst = "13", "IDX_I", "INDEX"
             elif sym == "^NSEBANK":
                 sec_id, seg, inst = "25", "IDX_I", "INDEX"
-            elif clean in eq_map:
-                sec_id, seg, inst = eq_map[clean], "NSE_EQ", "EQUITY"
             else:
                 continue
             print(f"Fetching {LOOKBACK_DAYS}d 5m from Dhan: {sym}", flush=True)
@@ -284,16 +271,11 @@ def main():
             if not df.empty:
                 all_trades.extend(backtest_symbol(sym, df))
     else:
-        print(f"Yahoo Finance 5m Backtest (Max 60 days allowed by Yahoo) on {len(symbols)} symbols...", flush=True)
-        for i in range(0, len(symbols), 40):
-            batch = symbols[i:i + 40]
-            try:
-                data = yf.download(batch, period="60d", interval="5m", group_by="ticker", progress=False, threads=True)
-                for sym in batch:
-                    if sym in data and not data[sym].empty:
-                        all_trades.extend(backtest_symbol(sym, data[sym]))
-            except Exception as e:
-                print(f"Batch error: {e}", flush=True)
+        print(f"Yahoo Finance 5m Backtest (Max 60 days) on {len(symbols)} indices...", flush=True)
+        data = yf.download(symbols, period="60d", interval="5m", group_by="ticker", progress=False, threads=True)
+        for sym in symbols:
+            if sym in data and not data[sym].empty:
+                all_trades.extend(backtest_symbol(sym, data[sym]))
 
     if not all_trades:
         print("No trades generated!", flush=True)
@@ -305,9 +287,9 @@ def main():
     trades_df.to_csv("backtest_trades.csv", index=False)
     summary_df.to_csv("backtest_summary.csv", index=False)
 
-    print("\n=== TOP 15 PERFORMERS ===", flush=True)
-    print(summary_df.head(15).to_string(index=False), flush=True)
-    print(f"\nSaved {len(trades_df)} trades to backtest_trades.csv and {len(summary_df)} symbols to backtest_summary.csv", flush=True)
+    print("\n=== NIFTY & BANKNIFTY SUMMARY ===", flush=True)
+    print(summary_df.to_string(index=False), flush=True)
+    print(f"\nSaved {len(trades_df)} trades to backtest_trades.csv and backtest_summary.csv", flush=True)
 
 
 if __name__ == "__main__":
