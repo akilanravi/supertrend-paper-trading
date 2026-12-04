@@ -1,1 +1,58 @@
+name: 5m Backtest (CSV Export)
 
+on:
+  workflow_dispatch:
+    inputs:
+      data_source:
+        description: 'Data Source (yahoo = 60d max free | dhan = full 365d 1-year)'
+        required: true
+        default: 'yahoo'
+        type: choice
+        options:
+          - yahoo
+          - dhan
+      target_pct:
+        description: 'Target % (e.g. 1.5 or 0.7)'
+        required: true
+        default: '1.5'
+      stoploss_pct:
+        description: 'Stop-Loss % (e.g. 0.5 or 0.4)'
+        required: true
+        default: '0.5'
+
+jobs:
+  run-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run 5m Backtest
+        env:
+          DATA_SOURCE: ${{ inputs.data_source }}
+          LOOKBACK_DAYS: "365"
+          TARGET_PCT: ${{ inputs.target_pct }}
+          STOPLOSS_PCT: ${{ inputs.stoploss_pct }}
+          DHAN_CLIENT_ID: ${{ secrets.DHAN_CLIENT_ID }}
+          DHAN_ACCESS_TOKEN: ${{ secrets.DHAN_ACCESS_TOKEN }}
+        run: python backtest_5m.py
+
+      - name: Upload Backtest CSV Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-csv-results-${{ github.run_number }}
+          path: |
+            backtest_trades.csv
+            backtest_summary.csv
+          if-no-files-found: ignore

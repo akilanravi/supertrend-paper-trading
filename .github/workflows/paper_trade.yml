@@ -1,0 +1,40 @@
+name: Live Paper Trader (50% Supertrend + EMA 9)
+
+on:
+  schedule:
+    # 03:44 UTC = 09:14 AM IST (Monday to Friday)
+    - cron: '44 3 * * 1-5'
+  workflow_dispatch:
+
+jobs:
+  paper-trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Live Paper Trader
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TARGET_PCT: "1.5"
+          STOPLOSS_PCT: "0.5"
+        run: python yf_paper_trader.py
+
+      - name: Upload Daily Paper Trades CSV
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: paper-trades-${{ github.run_number }}
+          path: paper_trades.csv
+          if-no-files-found: ignore
