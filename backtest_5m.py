@@ -144,8 +144,8 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
             # 4. Check if THIS completed candle's body touches EMA 9 -> exit on NEXT candle open
             body_low = min(opens[i], closes[i])
             body_high = max(opens[i], closes[i])
-            if body_low <= ema9s[i] <= body_high:
-                ema_exit_pending = True
+            # if body_low <= ema9s[i] <= body_high:
+               # ema_exit_pending = True
             continue
 
         # --- CHECK NEW 50% HOLD ENTRY (09:15 to 14:00 IST) ---
@@ -181,8 +181,8 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                 })
                 pos = None
             else:
-                if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
-                    ema_exit_pending = True
+               # if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
+                   # ema_exit_pending = True
 
         # PE: Red flip on i-2, Hold High <= midpoint on i-1, Entry on i Open
         elif st_dirs[i - 3] == 1 and st_dirs[i - 2] == -1 and highs[i - 1] <= midpoint:
@@ -208,8 +208,8 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                 })
                 pos = None
             else:
-                if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
-                    ema_exit_pending = True
+               # if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
+                   # ema_exit_pending = True
 
     return trades
 
