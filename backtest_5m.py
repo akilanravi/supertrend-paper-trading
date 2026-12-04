@@ -180,7 +180,7 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                     "Net_PnL_%": round(raw_pct - COST_PCT, 4),
                 })
                 pos = None
-            else:
+           # else:
                # if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
                    # ema_exit_pending = True
 
@@ -207,7 +207,7 @@ def backtest_symbol(symbol: str, df: pd.DataFrame):
                     "Net_PnL_%": round(raw_pct - COST_PCT, 4),
                 })
                 pos = None
-            else:
+           # else:
                # if min(opens[i], closes[i]) <= ema9s[i] <= max(opens[i], closes[i]):
                    # ema_exit_pending = True
 
